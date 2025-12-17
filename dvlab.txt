@@ -1,0 +1,723 @@
+#Question 7
+#Write a PySpark program to create a DataFrame with four columns: “name”, “age”, “city”, and
+# “gender” and perform the following operations:
+# Insert minimum 10 values for the given columns.
+#  Filter rows with age greater than 30.
+#  Add a new column named it “tax”.
+#  Rename the “age” column to “years”.
+#  Drop Multiple Columns from the given data frame.
+from pyspark.sql import SparkSession
+from pyspark.sql.functions import lit
+
+# Initialize Spark session
+spark = SparkSession.builder.appName("PySparkExample").getOrCreate()
+# Creates a Spark application named "PySparkExample"
+# If a Spark session already exists, it reuses it (getOrCreate()).
+
+data = [
+    ("Alice", 25, "New York", "F"),
+    ("Bob", 35, "Los Angeles", "M"),
+    ("Charlie", 32, "Chicago", "M"),
+    ("David", 28, "Houston", "M"),
+    ("Eva", 45, "Phoenix", "F"),
+    ("Frank", 22, "Philadelphia", "M"),
+    ("Grace", 30, "San Antonio", "F"),
+    ("Helen", 29, "San Diego", "F"),
+    ("Ian", 41, "Dallas", "M"),
+    ("Jane", 33, "San Jose", "F")
+]
+
+columns = ["name", "age", "city", "gender"]
+
+# Create DataFrame
+df = spark.createDataFrame(data, schema=columns)
+
+print("Original DataFrame:")
+df.show() # I am displaying the data frame
+filtered_df = df.filter(df.age > 30)
+print("displaying more than age 30")
+filtered_df.show()
+
+
+
+df_with_tax = filtered_df.withColumn("tax",lit(0.1))
+print("dataframe with new column tax")
+df_with_tax.show()
+
+
+df_renamed = df_with_tax.withColumnRenamed("age","years")
+print("dataframe with column renamed")
+df_renamed.show()
+
+final_df = df_renamed.drop("city","gender")
+print("After dropping")
+final_df.show()
+
+spark.stop()
+###################################################################################################################################################################################################
+#Question 8
+#Write a PySpark program to create a DataFrame containing information about various products,
+# including ProductID, ProductName, Category, Price, StockQuantity, & Rating and perform the
+# following operations:
+#
+# Insert minimum 10 values for the given columns.
+# Sort the DataFrame first by Price in descending order and then by Category in ascending
+# order.
+# Find the total sales amount for each product by category.
+# Find the total sales amount and the total quantity sold for each product.
+from pyspark.sql import SparkSession
+from pyspark.sql.functions import col,sum as _sum,round
+#Initialize Spark session
+spark = SparkSession.builder.appName("ProductDataFrame").getOrCreate()
+#Creates a Spark application named "PySparkExample"
+#If a Spark session already exists, it reuses it (getOrCreate()).
+
+data = [
+    (1, "Laptop", "Electronics", 55000, 25, 4.5),
+    (2, "Smartphone", "Electronics", 22000, 50, 4.3),
+    (3, "Headphones", "Accessories", 2500, 120, 4.1),
+    (4, "Office Chair", "Furniture", 8500, 15, 4.6),
+    (5, "Water Bottle", "Home & Kitchen", 500, 200, 4.2),
+    (6, "Microwave Oven", "Appliances", 12000, 18, 4.4),
+    (7, "Running Shoes", "Footwear", 3500, 40, 4.0),
+    (8, "Backpack", "Bags", 1800, 75, 4.3),
+    (9, "Wrist Watch", "Accessories", 6000, 30, 4.5),
+    (10, "Study Table", "Furniture", 9500, 10, 4.7)
+]
+
+columns = ["ProductID", "ProductName", "Category", "Price", "StockQuantity", "Rating"]
+
+
+#Create DataFrame
+df = spark.createDataFrame(data, schema=columns)
+
+print("Original DataFrame:")
+df.show() #I am displaying the data frame
+
+print("Sorted dataframe (Price desc ,Category asc):")
+sorted_df = df.orderBy(col("Price").desc(),col("Category").asc())
+#Or sorted_df = df.orderBy(col("Category").asc(),col("Price").desc())
+
+sorted_df.show()
+
+df_with_sales = df.withColumn("SalesAmount",col("Price")*col("StockQuantity"))
+print("Total sales amount by Category")
+sales_by_category = df_with_sales.groupBy("Category").agg(round(_sum("SalesAmount"),2).alias("TotalSalesAmount"))
+sales_by_category.show()
+
+print("Total sales Amount and Quantity by product:")
+sales_by_product = df_with_sales.groupBy("ProductName").agg(round(_sum("SalesAmount"),2).alias("TotalSalesAmount"),
+                                                            _sum("StockQuantity").alias("TotalQuantitySold"))
+sales_by_product.show()
+spark.stop()
+###################################################################################################################################################################################################
+#Question 9
+# Using PySpark, analyze airline flight data (e.g., departure and arrival times, delays, carrier information) and perform the following operations:
+# Load a CSV file containing airline flight data
+# Filter flights that were more than 15 minutes delayed.
+#Analyze whether there is any correlation between the flight length and the likelihood of a delay.
+# Dataset:https://drive.google.com/drive/folders/1KTpKBf5w8VOyPNTTIniM9oN- pwaIgjqf?usp=drive_link
+from pyspark.sql import SparkSession
+from pyspark.sql.functions import col, corr
+from pyspark.sql import functions as F
+
+
+spark = SparkSession.builder.appName("FlightDataAnalysis").getOrCreate()
+
+file_path = "/content/flights.csv"
+df = spark.read.csv(file_path, header=True, inferSchema=True)
+
+#to check
+df.printSchema()
+df.show(5)
+
+#Filter flights >15 minutes delayed
+delayed_flights = df.filter(col("arr_delay") > 15)
+print(f"Total flights with arrival delay >15 mins is : {delayed_flights.count()} ")
+delayed_flights.show(5)
+
+correlation_value = df.corr("distance","arr_delay")
+print(f"correlation of flight distance and arrival delay is:{correlation_value} ") #Do longer flights have more delay minutes?
+
+df_with_binary_delay = df.withColumn("IS_DELAYED",(col("arr_delay")>15).cast("integer"))
+df_with_binary_delay.show(5)
+
+correlation_binary = df_with_binary_delay.corr("distance","IS_DELAYED")
+print(f"correlation of flight distance and likelyhood of delay is:{correlation_binary} ") #Are longer flights more likely to be delayed at all?
+
+spark.stop()
+###################################################################################################################################################################################################
+
+#Question 10
+# Consider airline flight data, given in the previous question. Perform the following operation
+# using PySpark
+# Group the data by airline carrier and compute the average delay for each one.
+# Determine the top five routes (origin-destination) with the highest average delay.
+from pyspark.sql import SparkSession
+from pyspark.sql.functions import col, corr
+from pyspark.sql import functions as F
+
+
+spark = SparkSession.builder.appName("FlightDataAnalysis").getOrCreate()
+
+file_path = "/content/flights.csv"
+df = spark.read.csv(file_path, header=True, inferSchema=True)
+
+print("Average delay of each group ")
+avg_delay_by_carrier = df.groupBy("carrier").agg(F.avg("arr_delay").alias("avg_delay"))
+avg_delay_by_carrier = avg_delay_by_carrier.orderBy(F.desc("avg_delay"))
+avg_delay_by_carrier.show()
+
+print("Top 5 routes ordered by average delay")
+df = df.withColumn("route",F.concat_ws("-",F.col("origin"),F.col("dest")))
+
+avg_delay_by_route = df.groupBy("route").agg(F.avg("arr_delay").alias("avg_delay"))
+top5_routes = avg_delay_by_route.orderBy(F.desc("avg_delay")).limit(5)
+top5_routes.show()
+
+spark.stop()
+###################################################################################################################################################################################################
+#Question 11
+# Given a Movie dataset containing user ratings for movies, using PySpark SQL perform the
+# following operations
+
+# Load a CSV file containing movie data
+# Create temporary views for movies and ratings.
+# Write queries to find the top 10 highest-rated movies with at least 10 ratings.
+# Dataset:https://drive.google.com/file/d/17PFBafCd0J8brMNjdVV-NyNCBI01-7fr/view?usp=drive_link
+# Find the most active users (users who have rated the most movies).
+from  pyspark.sql import SparkSession
+
+
+
+# Create Spark session
+spark = SparkSession.builder.appName("MovieRatingsAnalysis").getOrCreate()
+# 1. Load the CSV files
+
+#Adjust file paths as needed
+movies_df = spark.read.option("header", True).csv("/content/movies.csv", inferSchema=True)
+ratings_df = spark.read.option("header", True).csv("/content/ratings.csv", inferSchema=True)
+
+#2. Create temporary views
+movies_df.createOrReplaceTempView("movies")
+ratings_df.createOrReplaceTempView("ratings")
+
+#Let me display the views
+print("***** ***MOVIES AND RATINGS VIENS *********")
+spark.sql("SELECT * FROM movies LIMIT 5").show()
+spark.sql("SELECT * FROM ratings LIMIT 5").show()
+
+#can i create a view with only few columns
+movies_selected = movies_df.select("movieId", "title")
+movies_selected.createOrReplaceTempView("movies_view")
+print("********....................MOVIES VIEW.....")
+spark.sql("SELECT * FROM movies_view LIMIT 5").show()
+
+
+
+top_movies_query = """ SELECT m.title , 
+ COUNT(r.rating) AS num_ratings,
+ ROUND(AVG(r.rating),2) AS avg_rating
+FROM ratings r 
+JOIN movies m ON r.movieId = m.movieId 
+GROUP BY m.title
+ HAVING COUNT(r.rating) >= 10 
+ ORDER BY avg_rating DESC ,
+ num_ratings DESC LIMIT 10 """
+top_movies = spark.sql(top_movies_query)
+print("==== Top 10 Highest RAted Movies (with at least 10 ratings) =====")
+top_movies.show(10,truncate=False)
+
+
+
+
+active_users_query = """ SELECT userId , COUNT(movieId) AS total_ratings FROM ratings GROUP BY userId ORDER BY total_ratings DESC LIMIT 10 """
+active_users = spark.sql(active_users_query)
+print("==== Most Active users (user who rated the most movies) =====")
+active_users.show(10,truncate=False) #without trunctate title may be not fully displayed
+
+
+
+
+
+top_movies.write.mode("overwrite").csv("output/top_movies.csv",header=True)
+active_users.write.mode("overwrite").csv("output/active_users.csv",header=True)
+
+spark.stop()
+###################################################################################################################################################################################################
+#Question 12
+# Create a DataFrame containing real estate data with the following columns: HouseID, Location,
+# Size, Bedrooms, Bathrooms, Price etc. Use the given dataset to build a linear regression model
+# using PySpark's MLlib to predict the Price of a house based on the other features.
+#  Preprocess the data by handling missing values, encoding categorical variables (Location),
+# and normalizing numerical features (Size, Bedrooms, Bathrooms, etc).
+#  Split the data into training and testing sets.
+#  Train a linear regression model on the training data.
+#  Evaluate the model's performance on the test data using the root mean square error
+# (RMSE)
+#  Display the feature importances and interpret the results.
+#  Dataset: https://www.kaggle.com/datasets/sukhmandeepsinghbrar/house-prices-india/data
+from pyspark.ml.feature import StringIndexer, VectorAssembler, StandardScaler
+from pyspark.ml.regression import LinearRegression
+from pyspark.ml import Pipeline
+from pyspark.ml.evaluation import RegressionEvaluator
+from pyspark.sql import functions as F
+
+from pyspark.sql import SparkSession
+
+filename = "/content/House_Price_India.csv"
+spark = SparkSession.builder.appName("HousePricePrediction").getOrCreate()
+# Load data
+data = spark.read.csv(filename, header=True, inferSchema=True)
+print("Schema:")
+data.printSchema()
+# Handle missing values
+data = data.dropna(subset=["Price"])
+numeric_cols = [f for f, t in data.dtypes if t in ("double","int","float","bigint") and f!="Price"]
+print("Numerical Columns")
+print(numeric_cols)
+categorical_cols = [f for f in data.columns if f not in numeric_cols + ["Price","HouseID"]]
+print("Categorical Columns")
+print(categorical_cols)
+# Fill numeric with median
+for c in numeric_cols:
+    median_val = data.approxQuantile(c, [0.5], 0.001)[0]
+    data = data.na.fill({c: median_val})
+# Fill categorical with mode
+for c in categorical_cols:
+    mode_val = data.groupBy(c).count().orderBy(F.desc("count")).first()[0]
+    data = data.na.fill({c: mode_val})
+
+# Encode categorical
+indexers = [StringIndexer(inputCol=c, outputCol=c+"_idx", handleInvalid="keep") for c in categorical_cols]
+
+# Assemble features
+feature_cols = numeric_cols + [c+"_idx" for c in categorical_cols]
+assembler = VectorAssembler(inputCols=feature_cols, outputCol="features_raw")
+
+# Scale features
+scaler = StandardScaler(inputCol="features_raw", outputCol="features", withMean=True, withStd=True)
+
+# Linear Regression model
+lr = LinearRegression(featuresCol="features", labelCol="Price")
+
+# Build pipeline
+pipeline = Pipeline(stages=indexers + [assembler, scaler, lr])
+
+# Split data
+train, test = data.randomSplit([0.8, 0.2], seed=42)
+
+# Train model
+model = pipeline.fit(train)
+
+# Predictions
+preds = model.transform(test)
+preds.select("Price", "prediction").show(10)
+
+# Evaluate model
+evaluator = RegressionEvaluator(labelCol="Price", predictionCol="prediction", metricName="rmse")
+rmse = evaluator.evaluate(preds)
+r2 = RegressionEvaluator(labelCol="Price", predictionCol="prediction", metricName="r2").evaluate(preds)
+print(f"Test RMSE = {rmse:.3f}, R2 = {r2:.3f}")
+
+# Feature importance (coefficients)
+lr_model = model.stages[-1]
+print("Intercept:", lr_model.intercept)
+for name, coef in zip(feature_cols, lr_model.coefficients):
+    print(f"{name:40s}  {coef:10.4f}")
+spark.stop()
+
+###################################################################################
+POWERBI STEPS 
+2a. Bar Chart – Total Sales by Product 
+Category 
+Steps 
+1. In Report View, select Clustered Bar Chart from Visualizations. 
+2. Drag Product Category to the x-axis field. 
+3. Drag Sales to the y-axis field (aggregation: Sum). 
+4. Click the three dots (⋯) on the chart → Sort by → Sum of Sales → Descending. 
+Add title: 
+Total Sales by Product Category 
+Output 
+● Displays total sales comparison across product categories. 
+2b. Line Chart – Monthly Sales Trends 
+Over the Past Year 
+Steps 
+1. Select Line Chart from Visualizations. 
+2. Drag Order Date to the X-Axis. 
+3. From the Order Date dropdown, select Month (from date hierarchy). 
+4. Drag Sales to the Y-Axis (aggregation: Sum). 
+Add title: 
+Monthly Sales Trends Over the Past Year 
+Output 
+● Shows month-wise sales trend clearly. 
+2c. Map – Sales Distribution by Region 
+Steps 
+1. Go to File → Options and settings → Options → Global → Security. 
+2. Enable Map and Filled Map visuals and restart Power BI. 
+3. Select Map or Filled Map visual. 
+4. Drag Region to Location. 
+5. Drag Sales to Size (Map) or Color (Filled Map). 
+Add title: 
+Sales Distribution by Region 
+Output 
+● Displays regional sales performance geographically. 
+
+
+3a. Scatter Plot: Customer Age vs Total Spending 
+Objective 
+Analyze the relationship between customer age and total spending. 
+Steps 
+1. In Report View, select Scatter Chart. 
+2. Drag fields: 
+○ X-Axis → Age 
+■ Set aggregation to Don’t summarize 
+○ Y-Axis → Sales 
+■ Aggregation: Sum 
+3. Leave Legend empty (recommended). 
+Add title: 
+Relationship Between Customer Age and Total Spending 
+Result 
+Each point represents a customer, showing how spending varies across age groups. 
+3b. Heat Map: Product Sales Intensity by Store Location 
+Objective 
+Visualize sales intensity of products across different store locations. 
+Steps 
+1. Select Matrix visual. 
+2. Drag fields: 
+○ Rows → Store_Location 
+○ Columns → Product 
+○ Values → Sales (Sum) 
+3. Open Format visual. 
+4. Go to cell elements  
+5. Enable Background color. 
+Add title: 
+Product Sales Intensity by Store Location 
+Result 
+Darker cells indicate higher product sales in specific locations (heat map effect). 
+3c. Dual-Axis Chart: Sales vs Profit Over 
+Time (Power BI) 
+Objective 
+To compare sales and profit trends over time using a dual-axis chart. 
+Steps 
+1. From the Visualizations pane, select Line and Clustered Column Chart. 
+2. Drag the following fields: 
+○ X-Axis → Date → Month 
+○ Column Y-Axis → Sales 
+(Aggregation: Sum) 
+○ Line Y-Axis → Profit 
+(Aggregation: Sum) 
+3. Ensure that: 
+○ Sales are displayed as columns (bars). 
+○ Profit is displayed as a line. 
+4. Put the colors to the line and the bars 
+5. Enable value in secondary y axis in visuals 
+6. Also you can enable data and mark labels 
+Add a chart title: 
+Sales and Profit Comparison Over Time 
+Result 
+● Bars represent monthly sales. 
+● Line represents monthly profit. 
+● Both values are compared over the same time period using two axes. 
+
+4a. Line Chart – Sales Trends Over Time 
+Objective 
+To analyze how sales change over time. 
+Steps 
+1. From Visualizations, select Line Chart. 
+2. Drag: 
+○ X-Axis → Order Date → Month 
+○ Y-Axis → Sales (Aggregation: Sum) 
+Add chart title: 
+Sum of Sales by Month 
+Result 
+Displays monthly sales trends from January to December. 
+4b. Bar Chart – Sales Comparison by Region 
+Objective 
+To compare total sales across different regions. 
+Steps 
+1. Select Clustered Bar Chart (or Column Chart). 
+2. Drag: 
+○ Y - Axis → Region 
+○ X - Axis → Sales (Aggregation: Sum) 
+3. Click the three dots (⋯) on the chart: 
+○ Sort by → Sum of Sales → Descending 
+4. Turn on Data Labels. 
+Add chart title: 
+Sum of Sales by Region 
+Result 
+Shows which region has the highest and lowest sales. 
+4c. Pie Chart – Sales Distribution by Product Category 
+Objective 
+To visualize the percentage contribution of each product category. 
+Steps 
+1. Select Pie Chart from Visualizations. 
+2. Drag: 
+○ Legend → Product Category 
+○ Values → Sales (Aggregation: Sum) 
+3. Go to Format → Data labels: 
+○ Enable Value and Percentage 
+Add chart title: 
+Sum of Sales by Product Category 
+Result 
+Shows sales distribution among Technology, Furniture, and Office Supplies. 
+
+
+5a. Combination Chart – Actual vs Budgeted Revenue & 
+Expenses 
+Objective 
+Compare actual revenue and expenses against budgeted figures over time. 
+Steps 
+1. Select Line and Clustered Column Chart from Visualizations. 
+2. Drag fields: 
+○ X-Axis → Month 
+○ Column Y-Axis → Revenue_Actual 
+○ Column Y-Axis → Expenses_Actual 
+○ Line Y-Axis → Revenue_Budget 
+○ Line Y-Axis → Expenses_Budget 
+3. Ensure: 
+○ Actual values appear as bars 
+○ Budget values appear as lines 
+Add title: 
+Actual vs Budgeted Revenue and Expenses 
+Result 
+Shows variance between actual and budgeted financial performance month-wise. 
+5b. Gauge Chart – Net Profit Margin 
+Objective 
+Display key financial metric (Net Profit Margin). 
+Steps 
+1. Select Gauge Chart from Visualizations. 
+2. Drag fields: 
+○ Value → Net_Profit_Margin 
+3. Go to gauge axis in visuals and set:  
+○ Minimum value → 0 
+○ Maximum value → 100 
+4. (Optional) Set Target value if available. 
+Add title: 
+Net Profit Margin 
+Result 
+Visually shows current profit margin performance against the maximum scale. 
+5c. Waterfall Chart – Profit Contribution Analysis 
+Objective 
+Show how different factors contribute to overall profit. 
+Steps 
+1. Select Waterfall Chart from Visualizations. 
+2. Drag fields: 
+○ Category → Category 
+○ Y-Axis → Amount (Sum) 
+3. Ensure categories include: 
+○ Revenue Increase 
+○ Cost Savings 
+○ Other Income 
+○ Marketing Spend 
+○ Operational Costs 
+4. Power BI automatically: 
+○ Shows increases in green 
+○ Decreases in red 
+○ Total in blue 
+Add title: 
+Profit Contribution Analysis 
+Result 
+Displays step-by-step contribution of each factor to final profit.
+
+
+6a. Bar Chart / Treemap 
+Total Sales Revenue by Product and Region 
+Option A: Bar Chart (Clustered Column) 
+Steps (Power BI): 
+1. Insert Clustered column chart 
+2. Drag fields: 
+○ X-axis: Region, then Category 
+○ Y-axis (Values): Sales → aggregation Sum 
+○ Legend (optional): Category 
+3. Format: 
+○ Data labels → ON 
+○ Sort by Sum of Sales (Descending) 
+✅
+Used to compare sales across regions and product categories 
+Option B: Treemap 
+Steps: 
+1. Insert Treemap 
+2. Drag fields: 
+○ Category: Region 
+○ Values: Sales (Sum) 
+3. Format: 
+○ Data labels → ON 
+○ Color saturation by Sales 
+✅
+Shows contribution of each region/category to total sales 
+6b. Scatter Plot 
+Discount vs Sales (Correlation Analysis) 
+Steps: 
+1. Insert Scatter chart 
+2. Drag fields: 
+○ X-axis: Discount (Sum or Average) 
+○ Y-axis: Sales (Don't summarise) 
+○ Legend: Region 
+3. Format: 
+○ Turn on Data points 
+○ Increase marker size slightly 
+✅
+Identifies negative or positive correlation between discount and sales 
+6c. Dual-Axis Chart 
+Sales vs Profit (Used instead of Returns) Across Regions 
+Option A: Line & Clustered Column Chart (Best) 
+Steps: 
+1. Insert Line and clustered column chart 
+2. Drag fields: 
+○ X-axis: Region 
+○ Column Y-axis: Sales (Sum) 
+○ Line Y-axis: Profit (Sum) 
+3. Format: 
+○ Turn ON Secondary Y-axis 
+○ Data labels → ON 
+✅
+Clearly compares Sales volume vs Profit (return proxy) 
+Option B: Side-by-Side Bar Chart 
+Steps: 
+1. Insert Clustered column chart 
+2. Drag fields: 
+○ X-axis: Region 
+○ Y-axis: Sales and Profit 
+3. Format: 
+○ Distinct colors for Sales and Profit 
+○ Legend → ON 
+✅
+Simple comparison when dual axis is not required 
+6d. Heatmap 
+Monthly / Quarterly Sales and Profit (Returns Substitute) 
+Heatmap using Matrix 
+Steps: 
+1. Insert Matrix 
+2. Drag fields: 
+○ Rows: Order Date → Year 
+○ Columns: Order Date → Month (or Quarter) 
+○ Values: Sales (Sum) or Profit (Sum) 
+3. Apply Heatmap: 
+○ Go to Format → Conditional formatting 
+○ Background color → Color scale 
+✅
+Darker color = higher sales/profit 
+Alternative: Line Chart (Time Trend) 
+Steps: 
+1. Insert Line chart 
+2. Drag fields: 
+○ X-axis: Order Date → Month / Quarter 
+○ Y-axis: Sales or Profit 
+○ Legend (optional): Region 
+3. Sort Month properly (Month number) 
+✅
+Shows trend over time 
+
+
+
+TABLEAU STEPS 
+2(a) Bar Chart – Total Sales by Product Category 
+Steps 
+1. Drag Product Category → Columns 
+2. Drag Sales → Rows 
+3. Tableau automatically creates a bar chart 
+4. Ensure aggregation is SUM(Sales) 
+5. Click Show Me → Bar Chart 
+6. Rename sheet: 
+“Total Sales by Product Category” 
+2(b) Line Chart – Monthly Sales Trends (Past Year) 
+Steps 
+1. Drag Order Date → Columns 
+2. From date dropdown, select MONTH 
+3. Drag Sales → Rows 
+4. Click Show Me → Line Chart 
+5. Rename sheet: 
+“Monthly Sales Trend” 
+2(c) Geographic Map – Sales by Region 
+Steps 
+1. Drag Region → Marks → Detail 
+2. Drag Sales → Marks → Color 
+3. Click Show Me → Filled Map 
+4. Tableau automatically detects geography 
+5. Rename sheet: 
+“Sales by Region (Map)” 
+
+
+3(a) Scatter Plot – Customer Age vs Total Spending 
+Steps 
+1. Drag Customer Age(must be dimension) → Columns 
+2. Drag Sales → Rows 
+3. Drag Customer ID → Marks → Detail 
+4. Click Show Me → Scatter Plot 
+5. Rename sheet: 
+“Customer Age vs Spending” 
+3(b) Heat Map – Product Sales by Store Location 
+Steps 
+1. Drag Store Location → Rows 
+2. Drag Product → Columns 
+3. Drag Sales → Marks → Color 
+4. Drag Sales → Marks → Size 
+5. Click Show Me → Heat Map 
+6. Rename sheet: 
+“Sales Heatmap by Store Location” 
+3(c) Dual-Axis Chart – Sales vs Profit Margin Over Time 
+Steps 
+1. Drag Order Date (Month) → Columns 
+2. Drag Sales → Rows 
+3. Drag Profit Margin → Rows 
+4. Right-click second axis → Dual Axis 
+5. Synchronize axes 
+6. Rename sheet: 
+“Sales vs Profit Margin Over Time” 
+
+4(a) Line Chart – Sales Trends Over Time 
+Steps 
+1. Drag Order Date (Month) → Columns 
+2. Drag Sales → Rows 
+3. Select Line Chart 
+4. Rename sheet: 
+“Sales Trend Over Time” 
+4(b) Bar Chart – Sales Across Regions 
+Steps 
+1. Drag Region → Columns 
+2. Drag Sales → Rows 
+3. Select Bar Chart 
+4. Rename sheet: 
+“Regional Sales Comparison” 
+4(c) Pie Chart – Sales by Product Category 
+Steps 
+1. Drag Product Category → Marks → Color 
+2. Drag Sales → Marks → Angle 
+3. Click Show Me → Pie Chart 
+4. Show labels 
+5. Rename sheet: 
+“Sales Distribution by Category” 
+
+6(a) Bar Chart / Treemap – Sales by Product & Region 
+Bar Chart 
+● Columns → Region, category 
+● Rows → Sales 
+● Color → Region 
+Treemap 
+● Size → Sales 
+● Color → Region 
+6(b) Scatter Plot – Discount vs Sales 
+● Columns → Discount 
+● Rows → Sales(dimension) 
+● Color → Product 
+● Analytics → Trend Line → Linear 
+6(c) Dual-Axis / Side-by-Side – Sales vs Profit 
+● Columns → Region 
+● Rows → Sales & Profit 
+● Dual Axis or Clustered Bars 
+Dual Axis 
+● Click one of them and change mark to bar 
+● Then click the other and change mark to line 
+Side by side chart 
+● Just click side by side bar in show me 
+6(d) Heatmap / Line Chart – Monthly or Quarterly Sales 
+Heatmap 
+● Rows → Year 
+● Columns → Month 
+● Color → Sales 
+● Label → Sales 
+Line Chart 
+● Columns → Month 
+● Rows → Sales 
+● Color → Year 
